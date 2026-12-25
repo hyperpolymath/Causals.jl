@@ -74,9 +74,7 @@ using Statistics: mean
         @test 0.0 <= confidence <= 1.0
 
         # Consensus engine
-        report = causal_consensus(nothing)
-        @test report isa ConsensusReport
-        @test report.verdict == :likely_causal
+        @test_throws "not implemented" Causals.causal_consensus(nothing)
     end
 
     @testset "Error handling: invalid graph operations" begin

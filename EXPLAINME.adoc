@@ -19,8 +19,8 @@ competing package. All seven are implemented as sub-modules:
 re-exported from `src/Causals.jl`.
 
 The package also ships `AIE.jl` (Applied Information Economics —
-`evoi`, `reduce_uncertainty`), `ConsensusEngine.jl` (automated inference
-consensus reporting), `CognitiveCausality.jl` (Sloman-inspired explanatory
+`evoi`, `reduce_uncertainty`), `ConsensusEngine.jl` (consensus
+reporting, not implemented yet), `CognitiveCausality.jl` (Sloman-inspired explanatory
 depth scoring), and `Mediation.jl` (natural direct/indirect effects) — none of
 which appear in competing packages.
 
@@ -140,8 +140,8 @@ through the account-wide AcceleratorGate pattern via `backends/abstract.jl`.
   `reduce_uncertainty`.
 
 | `src/ConsensusEngine.jl`
-| Automated inference consensus across methods: `causal_consensus`,
-  `ConsensusReport`.
+| Consensus across methods: `causal_consensus` (not exported or implemented, throws an
+  error), `ConsensusReport`.
 
 | `src/CognitiveCausality.jl`
 | Sloman-inspired cognitive causality: `score_explanatory_depth`,

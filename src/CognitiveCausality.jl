@@ -8,6 +8,7 @@ module CognitiveCausality
 
 using ..CausalDAG
 using ..DoCalculus
+using Graphs: ne
 
 export ExplanatoryDepth, score_explanatory_depth, predict_intervention_effect
 
@@ -25,7 +26,7 @@ Captures the 'Illusion of Explanatory Depth' by comparing perceived vs actual co
 function score_explanatory_depth(g::CausalGraph)
     # Simple metric: ratio of edges to nodes weighted by mechanism metadata
     n_nodes = length(g.names)
-    n_edges = length(g.graph.fadjlist)
+    n_edges = ne(g.graph)
     depth = n_nodes > 0 ? (n_edges / n_nodes) : 0.0
     
     println("Quantifying Explanatory Depth for model... 🧠")
@@ -33,14 +34,18 @@ function score_explanatory_depth(g::CausalGraph)
 end
 
 """
-    predict_intervention_effect(g, intervention, target)
-Models how a human would predict the result of an intervention.
-Unlike pure Bayesian inference, this accounts for 'local' reasoning patterns.
+    predict_intervention_effect(g, x, y) -> Symbol
+
+What the graph alone says about the effect of `do(x)` on `y`:
+
+- `:no_effect`: there is no directed path from `x` to `y`, so intervening on `x` cannot change `y`.
+- `:possible_effect`: there is a directed path, so it may change `y`.
+
+A graph without signs or data cannot say whether `y` would go up or down.
 """
 function predict_intervention_effect(g::CausalGraph, x::Symbol, y::Symbol)
-    println("Modeling cognitive interventional reasoning: do($x) -> $y 🐍")
-    # Simulate human focus on direct paths over complex network effects
-    return :likely_increase # Qualitative result
+    x == y && return :possible_effect
+    return y in descendants(g, x) ? :possible_effect : :no_effect
 end
 
 end # module

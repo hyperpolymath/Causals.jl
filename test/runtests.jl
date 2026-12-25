@@ -4,6 +4,7 @@ using Causals
 using Causals.CausalDAG: add_edge!
 using Graphs: inneighbors
 using Statistics: mean
+using Random: Xoshiro
 
 @testset "Causals.jl" begin
 
@@ -508,28 +509,104 @@ using Statistics: mean
         outcome = rand(Bool, n)
         data = Dict{Symbol, Vector{Bool}}(:Treatment => treatment, :Outcome => outcome)
 
-        pn = probability_of_necessity(:Treatment, :Outcome, data)
-        @test 0.0 <= pn <= 1.0
-
-        # Test probability of sufficiency
-        ps = probability_of_sufficiency(:Treatment, :Outcome, data)
-        @test 0.0 <= ps <= 1.0
-
-        # Test probability of necessity and sufficiency
-        pns = probability_of_necessity_and_sufficiency(:Treatment, :Outcome, data)
-        @test 0.0 <= pns <= 1.0
+        # Bounds are ordered and inside [0, 1] whatever the data
+        for f in (probability_of_necessity, probability_of_sufficiency,
+                  Causals.Counterfactuals.probability_of_necessity_and_sufficiency)
+            b = f(:Treatment, :Outcome, data)
+            @test 0.0 <= b.lower <= b.upper <= 1.0
+        end
     end
 
     @testset "Counterfactual Query (module-level export)" begin
         using Causals.CausalDAG: CausalGraph, add_edge!
 
-        g = CausalGraph([:X, :Y])
-        add_edge!(g, :X, :Y)
+    # X -> M -> Y, X -> Y, with a bystander W -> Y
+    g = CausalGraph([:X, :M, :Y, :W])
+    add_edge!(g, :X, :M)
+    add_edge!(g, :M, :Y)
+    add_edge!(g, :X, :Y)
+    add_edge!(g, :W, :Y)
+    equations = Dict{Symbol,Function}(
+        :M => pa -> 2 * pa[:X],
+        :Y => pa -> 3 * pa[:M] + pa[:X] * pa[:W],
+    )
 
-        evidence = Dict{Symbol, Any}(:X => 1.0)
-        intervention = Dict{Symbol, Any}(:X => 0.0)
-        result = counterfactual_query(g, evidence, intervention, :Y)
-        @test result == "RESULT_COUNTERFACTUAL"
+    # Simulate units, then compare with the truth the simulator knows
+    rng = Xoshiro(1)
+    for _ in 1:50
+        x, w, um, uy, x_new = randn(rng, 5)
+        m = 2x + um
+        y = 3m + x * w + uy
+        truth = 3 * (2x_new + um) + x_new * w + uy
+        evidence = Dict(:X => x, :M => m, :Y => y, :W => w)
+        @test counterfactual_query(g, evidence, Dict(:X => x_new), :Y; equations) ≈ truth
+        # Setting X to its observed value changes nothing
+        @test counterfactual_query(g, evidence, Dict(:X => x), :Y; equations) ≈ y
+        # W is not downstream of X
+        @test counterfactual_query(g, evidence, Dict(:X => x_new), :W; equations) == w
+    end
+
+    # Not identified without equations or without the evidence it depends on
+    evidence = Dict(:X => 1.0, :M => 2.0, :Y => 6.0, :W => 0.0)
+    @test_throws ArgumentError counterfactual_query(g, evidence, Dict(:X => 0.0), :Y)
+    @test_throws ArgumentError counterfactual_query(g, Dict(:X => 1.0), Dict(:X => 0.0), :Y; equations)
+    @test_throws ArgumentError counterfactual_query(g, evidence, Dict(:Q => 0.0), :Y; equations)
+end
+
+@testset "Probabilities of causation" begin
+    pns_of = Causals.Counterfactuals.probability_of_necessity_and_sufficiency
+    rng = Xoshiro(2)
+    n = 200_000
+
+    # Each unit has both potential outcomes, so the truth is known exactly.
+    # Joint probabilities: always 0.2, helped 0.4, hurt 0.1, never 0.3
+    kind = [u < 0.2 ? :always : u < 0.6 ? :helped : u < 0.7 ? :hurt : :never for u in rand(rng, n)]
+    y1 = [k in (:always, :helped) for k in kind]
+    y0 = [k in (:always, :hurt) for k in kind]
+    x = rand(rng, Bool, n)
+    y = ifelse.(x, y1, y0)
+    data = Dict(:X => x, :Y => y)
+    truth = (
+        pn = count(x .& y .& .!y0) / count(x .& y),              # about 2/3
+        ps = count(.!x .& .!y .& y1) / count(.!x .& .!y),        # about 4/7
+        pns = count(y1 .& .!y0) / n,                             # about 0.4
+    )
+    for (f, value) in ((probability_of_necessity, truth.pn),
+                       (probability_of_sufficiency, truth.ps), (pns_of, truth.pns))
+        b = f(:X, :Y, data)
+        @test b.lower - 0.01 <= value <= b.upper + 0.01
+    end
+    # The bounds themselves, from p1 = 0.6 and p0 = 0.3
+    b = probability_of_necessity(:X, :Y, data)
+    @test b.lower ≈ 0.5 atol=0.02
+    @test b.upper ≈ 1.0 atol=0.02
+    b = probability_of_sufficiency(:X, :Y, data)
+    @test b.lower ≈ 3 / 7 atol=0.02
+    @test b.upper ≈ 6 / 7 atol=0.02
+    b = pns_of(:X, :Y, data)
+    @test b.lower ≈ 0.3 atol=0.02
+    @test b.upper ≈ 0.6 atol=0.02
+
+    # Monotonic treatment (nobody hurt): point-identified, and equal to the truth
+    kind = [u < 0.2 ? :always : u < 0.6 ? :helped : :never for u in rand(rng, n)]
+    y1 = [k in (:always, :helped) for k in kind]
+    y0 = [k == :always for k in kind]
+    y = ifelse.(x, y1, y0)
+    data = Dict(:X => x, :Y => y)
+    for (f, value) in ((probability_of_necessity, 2 / 3), (probability_of_sufficiency, 0.5), (pns_of, 0.4))
+        b = f(:X, :Y, data; monotonic=true)
+        @test b.lower == b.upper
+        @test b.lower ≈ value atol=0.02
+    end
+
+    # A harmful treatment contradicts monotonicity
+    @test_throws ArgumentError probability_of_necessity(:X, :Y,
+        Dict(:X => [1, 1, 0, 0], :Y => [1, 0, 1, 1]); monotonic=true)
+    # Undefined or unusable data
+    @test_throws ArgumentError probability_of_necessity(:X, :Y, Dict(:X => [1, 0], :Y => [0, 0]))
+    @test_throws ArgumentError probability_of_sufficiency(:X, :Y, Dict(:X => [1, 0], :Y => [1, 1]))
+    @test_throws ArgumentError probability_of_necessity(:X, :Y, Dict(:X => [1, 1], :Y => [1, 0]))
+    @test_throws ArgumentError probability_of_necessity(:X, :Y, Dict(:X => [1.0, 0.5], :Y => [1, 0]))
     end
 
     @testset "Remove Edge" begin
@@ -595,24 +672,41 @@ using Statistics: mean
         @test value(big_val) == 1000 % 13
     end
 
+    @testset "Granger significance level" begin
+        rng = Xoshiro(5)
+        x = randn(rng, 300)
+        y = [0.0; 0.12 .* x[1:end-1]] .+ randn(rng, 300)
+        _, _, p, _ = granger_test(x, y, 3)
+        @test granger_test(x, y, 3; α=p * 1.01)[1]
+        @test !granger_test(x, y, 3; α=p * 0.99)[1]
+    end
+
     @testset "Mediation" begin
         using Causals.Mediation: natural_direct_effect, natural_indirect_effect
 
-        # natural_direct_effect returns a stub value
-        nde = natural_direct_effect(:X, :M, :Y, nothing)
-        @test nde isa Float64
-        @test nde == 0.45
+        # Simulated trial with treatment-mediator interaction and known effects:
+        # P(M=1|x') = 0.2, P(M=1|x) = 0.7, E[Y|x,m] = 1 + 2x + 3m + 4xm
+        rng = Xoshiro(3)
+        n = 200_000
+        x = rand(rng, Bool, n)
+        m = [rand(rng) < (xi ? 0.7 : 0.2) for xi in x]
+        y = 1 .+ 2 .* x .+ 3 .* m .+ 4 .* x .* m .+ randn(rng, n)
+        data = Dict(:X => x, :M => m, :Y => y)
 
-        # natural_indirect_effect returns a stub value
-        nie = natural_indirect_effect(:X, :M, :Y, nothing)
-        @test nie isa Float64
-        @test nie == 0.30
+        nde = natural_direct_effect(:X, :M, :Y, data)
+        nie = natural_indirect_effect(:X, :M, :Y, data)
+        @test nde ≈ 2 + 4 * 0.2 atol=0.05        # 2.8
+        @test nie ≈ (3 + 4) * (0.7 - 0.2) atol=0.05   # 3.5
+        @test nde + nie ≈ mean(y[x]) - mean(y[.!x])   # total effect
 
-        # Verify they work with different symbol arguments
-        nde2 = natural_direct_effect(:Treatment, :Mediator, :Outcome, Dict())
-        @test nde2 == 0.45
-        nie2 = natural_indirect_effect(:Treatment, :Mediator, :Outcome, Dict())
-        @test nie2 == 0.30
+        # Small case worked by hand, three mediator levels
+        tiny = (X=[1, 1, 1, 0, 0, 0], M=[:a, :b, :c, :a, :b, :c], Y=[3.0, 4.0, 5.0, 1.0, 1.0, 1.0])
+        @test natural_direct_effect(:X, :M, :Y, tiny) ≈ 3.0
+        @test natural_indirect_effect(:X, :M, :Y, tiny) ≈ 0.0 atol=1e-12
+
+        # A mediator level seen in one arm only: not identified
+        @test_throws ArgumentError natural_direct_effect(:X, :M, :Y, (X=[1, 1, 0], M=[0, 1, 0], Y=[1.0, 2.0, 0.0]))
+        @test_throws ArgumentError natural_direct_effect(:X, :M, :Y, (X=[1, 1], M=[0, 0], Y=[1.0, 2.0]))
     end
 
     @testset "AIE (Applied Information Economics)" begin
@@ -630,26 +724,24 @@ using Statistics: mean
 
         # Test reduce_uncertainty
         prior = (lower=10.0, upper=50.0)
-        reduced = reduce_uncertainty(prior, nothing)
-        @test reduced.lower == 10.0 * 0.9
-        @test reduced.upper == 50.0 * 0.9
-
-        # Repeated reduction should shrink further
-        reduced2 = reduce_uncertainty(reduced, nothing)
-        @test reduced2.lower < reduced.lower
-        @test reduced2.upper < reduced.upper
+        rng = Xoshiro(4)
+        few = reduce_uncertainty(prior, 42 .+ 5 .* randn(rng, 10))
+        many = reduce_uncertainty(prior, 42 .+ 5 .* randn(rng, 10_000))
+        @test prior.upper - prior.lower > few.upper - few.lower > many.upper - many.lower
+        @test (many.lower + many.upper) / 2 ≈ 42 atol=0.2
+        @test many.upper - many.lower ≈ 2 * 1.6449 * 5 / sqrt(10_000) rtol=0.05
+        # Prior and data with equal precision meet halfway: prior N(0, 1), data mean 1, var 2, n 2
+        half = reduce_uncertainty((lower=-1.6448536, upper=1.6448536), [0.0, 2.0])
+        @test (half.lower + half.upper) / 2 ≈ 0.5 atol=1e-6
+        @test_throws ArgumentError reduce_uncertainty(prior, [1.0])
+        @test_throws ArgumentError reduce_uncertainty(prior, [1.0, 1.0])
     end
 
     @testset "ConsensusEngine" begin
-        # Test causal_consensus returns a ConsensusReport
-        report = causal_consensus(nothing)
-        @test report isa ConsensusReport
-        @test report.verdict == :likely_causal
-        @test 0.0 <= report.confidence <= 1.0
-        @test length(report.contributing_tests) > 0
-        @test :Granger in report.contributing_tests
-        @test :BradfordHill in report.contributing_tests
-        @test :Counterfactuals in report.contributing_tests
+        # No validated rule exists, so it refuses rather than returning a verdict
+        @test_throws "not implemented" Causals.causal_consensus(nothing)
+        @test :causal_consensus ∉ names(Causals)
+        @test ConsensusReport(:weak, 0.4, [:Granger]).verdict == :weak
     end
 
     @testset "CognitiveCausality" begin
@@ -662,20 +754,15 @@ using Statistics: mean
 
         depth = score_explanatory_depth(g)
         @test depth isa Float64
-        @test depth >= 0.0
+        @test depth ≈ 2 / 3   # two edges, three nodes
 
-        # Empty graph should have zero depth
-        g_empty = CausalGraph([:A])
-        depth_empty = score_explanatory_depth(g_empty)
-        @test depth_empty >= 0.0
+        # A graph without edges has zero depth
+        @test score_explanatory_depth(CausalGraph([:A])) == 0.0
 
-        # Test predict_intervention_effect
-        result = predict_intervention_effect(g, :X, :Y)
-        @test result == :likely_increase
-
-        # Different variables should still produce a result
-        result2 = predict_intervention_effect(g, :M, :Y)
-        @test result2 == :likely_increase
+        # The graph alone gives reachability, not direction
+        @test predict_intervention_effect(g, :X, :Y) == :possible_effect
+        @test predict_intervention_effect(g, :M, :Y) == :possible_effect
+        @test predict_intervention_effect(g, :Y, :X) == :no_effect
     end
 
     @testset "Dempster-Shafer - Additional Coverage" begin

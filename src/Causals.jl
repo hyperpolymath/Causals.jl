@@ -27,10 +27,8 @@ module Causals
 # `using AcceleratorGate`, an unregistered placeholder package removed from
 # Project.toml; including it unconditionally broke precompilation. The package
 # core does not reference the backend dispatch layer, so the include is dropped
-# rather than stubbed (mirrors the sibling .jl fix). src/backends/abstract.jl is
-# retained as a reference stub; the optional GPU extensions consume it only when
-# a real accelerator package is present, which never happens in the Test-only
-# CI target.
+# rather than stubbed (mirrors the sibling .jl fix). src/backends/abstract.jl and
+# the GPU sources in ext/ are kept for reference and are not loaded.
 include("CausalDAG.jl")
 include("DoCalculus.jl")
 include("Counterfactuals.jl")
@@ -63,7 +61,8 @@ export do_intervention, identify_effect, Query
 export counterfactual_query, probability_of_necessity, probability_of_sufficiency
 export natural_direct_effect, natural_indirect_effect
 export evoi, reduce_uncertainty # AIE: Applied Information Economics
-export causal_consensus, ConsensusReport # Automated Inference Engine
+# causal_consensus is not exported: it is not implemented and only throws
+export ConsensusReport
 export score_explanatory_depth, predict_intervention_effect # Sloman-inspired
 export MassAssignment, combine_dempster, belief, plausibility, mass, discount
 export BradfordHillCriteria, assess_causality
