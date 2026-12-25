@@ -25,7 +25,15 @@ jobs:
           version: ${{ matrix.julia-version }}
       - name: Cache Julia artifacts
         uses: julia-actions/cache@9353db09a0f2bbbdec6f41791918c75d37391b36 # v3.5.0
-      # Plain julia steps, as in ZeroProb.jl: runs that used julia-buildpkg,
-      # julia-runtest and julia-processcoverage ended in startup_failure.
-      - name: Install, build, test
-        run: julia --project=. -e 'using Pkg; Pkg.instantiate(); Pkg.build(); Pkg.test()'
+      - name: Install hyperpolymath-internal Julia deps from git
+        # AcceleratorGate.jl is hyperpolymath-internal and not in any
+        # Julia registry. Without adding it by URL, Pkg.instantiate
+        # later fails with 'is a direct dependency, but does not appear
+        # in the manifest'.
+        run: julia --project=. -e 'using Pkg; Pkg.add(Pkg.PackageSpec(url="https://github.com/hyperpolymath/AcceleratorGate.jl"))'
+      - name: Build package
+        uses: julia-actions/julia-buildpkg@e3eb439fad4f9aba7da2667e7510e4a46ebc46e1 # v1
+      - name: Run tests
+        uses: julia-actions/julia-runtest@e89ac6c957d7c4d7e0cb3162f12d8290a008f9d1 # v1
+      - name: Process coverage
+        uses: julia-actions/julia-processcoverage@03114f09f119417c3242a9fb6e0b722676aedf38 # v1.2.2
