@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: MPL-2.0
 """
 ConsensusEngine: The Automated Inference Engine for Causals.jl.
-Orchestrates multiple causal tests (Granger, Bradford Hill, Counterfactuals)
-to build a statistically grounded consensus report.
+Intended to combine Granger, Bradford Hill and counterfactual results in one report.
+The combination itself is not implemented yet.
 """
 module ConsensusEngine
 
@@ -20,17 +20,16 @@ end
 
 """
     causal_consensus(data)
-Runs the automated inference loop across all available causal modules.
+
+Not implemented: always throws an error.
+
+Granger tests, Bradford Hill scores and counterfactual bounds answer different questions on
+different scales, and this package has no validated rule for merging them into one verdict.
+Run the methods separately and report each result.
 """
 function causal_consensus(data)
-    println("Running Consensus Engine Orchestrator... 🤖🔗")
-    
-    # 1. Run Granger Causality (Time Series)
-    # 2. Run Bradford Hill (Criteria Assessment)
-    # 3. Run Counterfactual Analysis (Necessity/Sufficiency)
-    
-    # Placeholder for aggregation logic
-    return ConsensusReport(:likely_causal, 0.82, [:Granger, :BradfordHill, :Counterfactuals])
+    error("causal_consensus is not implemented: there is no validated rule for combining " *
+          "these methods. Use granger_test, assess_causality and probability_of_necessity separately.")
 end
 
 end # module

@@ -51,7 +51,7 @@ function granger_test(x::Vector{Float64}, y::Vector{Float64}, max_lag::Int=10; Î
     f_dist = FDist(df1, df2)
     p_value = 1.0 - cdf(f_dist, F_stat)
 
-    causes = p_value < 0.05  # Standard significance level
+    causes = p_value < Î±
 
     (causes, F_stat, p_value, best_lag)
 end
