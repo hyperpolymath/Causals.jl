@@ -81,7 +81,7 @@ criteria = BradfordHillCriteria(
 )
 
 verdict, confidence = assess_causality(criteria)
-# verdict: :strong, confidence: 0.78
+# verdict: :moderate, confidence: 0.67
 ----
 
 === Granger Causality (Time Series)
@@ -89,10 +89,13 @@ verdict, confidence = assess_causality(criteria)
 [source,julia]
 ----
 # Does oil price Granger-cause inflation?
-oil_price = [....]  # historical data
-inflation = [....]
+# Synthetic monthly data: inflation follows last month's oil price
+using Random
+rng = Xoshiro(1)
+oil_price = randn(rng, 200)
+inflation = [0.0; 0.8 .* oil_price[1:end-1]] .+ 0.1 .* randn(rng, 200)
 
-causes, F_stat, p_value, lag = granger_test(oil_price, inflation, max_lag=12)
+causes, F_stat, p_value, lag = granger_test(oil_price, inflation, 12)  # max_lag = 12
 
 if causes
     println("Oil price Granger-causes inflation with lag $lag months")
@@ -122,9 +125,12 @@ add_edge!(g, :ParentIncome, :Education)
 [source,julia]
 ----
 # Observational study: does training program increase wages?
-treatment = [....]  # received training (Bool)
-wages = [....]      # outcome
-covariates = [....]  # age, education, experience (Matrix)
+# Synthetic data with a true effect of 2.0
+using Random
+rng = Xoshiro(1)
+covariates = randn(rng, 500, 3)                               # age, education, experience (standardised)
+treatment = rand(rng, 500) .< 1 ./ (1 .+ exp.(-covariates[:, 1]))  # received training (Bool)
+wages = 2.0 .* treatment .+ covariates[:, 1] .+ randn(rng, 500)   # outcome
 
 # Estimate propensity scores
 ps = propensity_score(treatment, covariates)
@@ -139,16 +145,19 @@ println("Average treatment effect: $(ate) ± $(1.96*std_err)")
 
 [source,julia]
 ----
-# Among those who got treatment and recovered, would they have recovered without it?
-treatment = [:Treatment => true]
-outcome = :Recovered
-data = Dict(
-    :Treatment => [...],  # Bool vector
-    :Recovered => [...] # Bool vector
+# Structural equation for the outcome: Recovery = 2 * Treatment + noise
+using Causals.Counterfactuals: counterfactual
+
+g = CausalGraph([:Treatment, :Recovery])
+add_edge!(g, :Treatment, :Recovery)
+equations = Dict{Symbol,Function}(
+    :Treatment => (parents, noise) -> 0.0,
+    :Recovery  => (parents, noise) -> 2.0 * parents[:Treatment] + get(noise, :U_Recovery, 0.0),
 )
 
-pn = probability_of_necessity(:Treatment, :Recovered, data)
-println("Probability treatment was necessary: $(pn)")
+# We observed Treatment = 1 and Recovery = 2.5. What if Treatment had been 0?
+counterfactual(g, :Recovery, :Treatment => 0.0,
+               Dict(:Treatment => 1.0, :Recovery => 2.5); equations)   # 0.5
 ----
 
 == Installation
@@ -220,8 +229,21 @@ Full documentation at: https://hyperpolymath.github.io/Causals.jl
 
 == Status
 
-*Alpha* - Core implementations complete, pending extensive testing and
-validation against reference implementations.
+*Alpha* - pending extensive testing and validation against reference
+implementations.
+
+The following exported functions are *placeholders*. They ignore their data and
+return a fixed value, so do not use their results:
+
+* `+probability_of_necessity+`, `+probability_of_sufficiency+`
+* `+counterfactual_query+` (use `+Causals.Counterfactuals.counterfactual+`)
+* `+natural_direct_effect+`, `+natural_indirect_effect+`
+* `+causal_consensus+`
+* `+predict_intervention_effect+`
+
+`+reduce_uncertainty+` also ignores its data: it scales both bounds by 0.9.
+The same applies to the unexported
+`+Causals.Counterfactuals.probability_of_necessity_and_sufficiency+`.
 
 == Contributing
 
