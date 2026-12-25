@@ -2,7 +2,7 @@
 name = "Causals"
 uuid = "01a11d29-d897-8383-92d8-041d500f9c95"
 authors = ["Jonathan D.A. Jewell <j.d.a.jewell@open.ac.uk>"]
-version = "0.2.1"
+version = "0.3.0"
 license = "MPL-2.0"
 
 [deps]
