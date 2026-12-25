@@ -160,6 +160,24 @@ counterfactual(g, :Recovery, :Treatment => 0.0,
                Dict(:Treatment => 1.0, :Recovery => 2.5); equations)   # 0.5
 ----
 
+=== Probability of Necessity
+
+[source,julia]
+----
+# Randomised trial: 60 of 100 treated and 30 of 100 untreated recovered
+trial = Dict(
+    :Treatment => [trues(100); falses(100)],
+    :Recovered => [trues(60); falses(40); trues(30); falses(70)],
+)
+
+# Among treated patients who recovered, how many needed the treatment?
+# Trial data alone gives bounds, not one number.
+probability_of_necessity(:Treatment, :Recovered, trial)                    # (lower = 0.5, upper = 1.0)
+
+# If treatment never prevents recovery, the answer is a single value
+probability_of_necessity(:Treatment, :Recovered, trial; monotonic=true)    # (lower = 0.5, upper = 0.5)
+----
+
 == Installation
 
 === From Julia REPL
@@ -232,18 +250,8 @@ Full documentation at: https://hyperpolymath.github.io/Causals.jl
 *Alpha* - pending extensive testing and validation against reference
 implementations.
 
-The following exported functions are *placeholders*. They ignore their data and
-return a fixed value, so do not use their results:
-
-* `+probability_of_necessity+`, `+probability_of_sufficiency+`
-* `+counterfactual_query+` (use `+Causals.Counterfactuals.counterfactual+`)
-* `+natural_direct_effect+`, `+natural_indirect_effect+`
-* `+causal_consensus+`
-* `+predict_intervention_effect+`
-
-`+reduce_uncertainty+` also ignores its data: it scales both bounds by 0.9.
-The same applies to the unexported
-`+Causals.Counterfactuals.probability_of_necessity_and_sufficiency+`.
+`+causal_consensus+` is not implemented and always throws an error. There is no
+validated rule for combining the methods into one verdict.
 
 == Contributing
 
