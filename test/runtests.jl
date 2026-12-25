@@ -739,7 +739,8 @@ end
 
     @testset "ConsensusEngine" begin
         # No validated rule exists, so it refuses rather than returning a verdict
-        @test_throws "not implemented" causal_consensus(nothing)
+        @test_throws "not implemented" Causals.causal_consensus(nothing)
+        @test :causal_consensus ∉ names(Causals)
         @test ConsensusReport(:weak, 0.4, [:Granger]).verdict == :weak
     end
 

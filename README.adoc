@@ -250,7 +250,8 @@ Full documentation at: https://hyperpolymath.github.io/Causals.jl
 *Alpha* - pending extensive testing and validation against reference
 implementations.
 
-`+causal_consensus+` is not implemented and always throws an error. There is no
+`+Causals.causal_consensus+` is not implemented, so it is not exported and always
+throws an error. There is no
 validated rule for combining the methods into one verdict.
 
 == Contributing

@@ -140,7 +140,7 @@ through the account-wide AcceleratorGate pattern via `backends/abstract.jl`.
   `reduce_uncertainty`.
 
 | `src/ConsensusEngine.jl`
-| Consensus across methods: `causal_consensus` (not implemented, throws an
+| Consensus across methods: `causal_consensus` (not exported or implemented, throws an
   error), `ConsensusReport`.
 
 | `src/CognitiveCausality.jl`
